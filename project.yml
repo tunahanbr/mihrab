@@ -1,0 +1,28 @@
+name: Mihrab
+options:
+  bundleIdPrefix: com.mihrab
+  deploymentTarget:
+    iOS: 17.0
+
+packages:
+  Adhan:
+    url: https://github.com/batoulapps/adhan-swift
+    from: 1.0.0
+
+targets:
+  Mihrab:
+    type: application
+    platform: iOS
+    sources: Sources
+    settings:
+      PRODUCT_NAME: Mihrab
+      EXECUTABLE_NAME: Mihrab
+      PRODUCT_BUNDLE_IDENTIFIER: com.mihrab.app
+      CODE_SIGN_IDENTITY: "-"
+      IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+    dependencies:
+      - package: Adhan
+    info:
+      path: Sources/Info.plist
+      properties:
+        UILaunchScreen: {}
