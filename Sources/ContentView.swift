@@ -219,36 +219,77 @@ struct ContentView: View {
             
             VStack(spacing: 0) {
                 VStack(spacing: 24) {
-                    // Compass Circle
+                    // Compass Circle with rotation
                     ZStack {
+                        // Outer circle
                         Circle()
                             .stroke(Color.mihrabGreen.opacity(0.2), lineWidth: 2)
                         
+                        // Inner circle
                         Circle()
                             .stroke(Color.mihrabGreen.opacity(0.1), lineWidth: 1)
                             .padding(12)
                         
-                        VStack(spacing: 8) {
-                            Image(systemName: "location.north.line.fill")
-                                .font(.system(size: 28, weight: .bold))
-                                .foregroundColor(.mihrabGreen)
-                            
-                            Text("North")
-                                .font(.system(size: 12, weight: .semibold, design: .default))
-                                .foregroundColor(.secondary)
+                        // Cardinal direction markers (N, E, S, W)
+                        ForEach([0, 90, 180, 270], id: \.self) { angle in
+                            VStack {
+                                Text(compassLabel(for: angle))
+                                    .font(.system(size: 10, weight: .semibold, design: .default))
+                                    .foregroundColor(.secondary.opacity(0.6))
+                                Spacer()
+                            }
+                            .frame(height: 70)
+                            .rotationEffect(.degrees(Double(angle)))
+                            .rotationEffect(.degrees(-viewModel.currentHeading))
                         }
+                        
+                        // Qibla direction indicator (rotates to show Qibla)
+                        VStack(spacing: 4) {
+                            Image(systemName: "arrowtriangle.up.fill")
+                                .font(.system(size: 24, weight: .bold))
+                                .foregroundColor(.mihrabGreen)
+                            Text("Qibla")
+                                .font(.system(size: 10, weight: .semibold, design: .default))
+                                .foregroundColor(.mihrabGreen)
+                        }
+                        .rotationEffect(.degrees(viewModel.qiblaRelativeAngle))
+                        
+                        // Device heading indicator (fixed at top pointing north)
+                        VStack {
+                            Image(systemName: "triangle.fill")
+                                .font(.system(size: 14, weight: .bold))
+                                .foregroundColor(.red.opacity(0.8))
+                            Spacer()
+                        }
+                        .frame(height: 75)
                     }
                     .frame(height: 140)
+                    .animation(.easeInOut(duration: 0.1), value: viewModel.currentHeading)
                     
                     VStack(alignment: .center, spacing: 8) {
-                        Text("Bearing: 55°NE")
+                        Text("Bearing: \(viewModel.qiblaBearingString)")
                             .font(.system(size: 16, weight: .semibold, design: .default))
                             .foregroundColor(.primary)
                         
-                        Text("Hold device upright and rotate to face the Qibla")
-                            .font(.system(size: 13, weight: .regular, design: .default))
-                            .foregroundColor(.secondary)
-                            .multilineTextAlignment(.center)
+                        if viewModel.isCompassCalibrating {
+                            Text("Calibrating compass... Move device in figure-8 pattern")
+                                .font(.system(size: 13, weight: .regular, design: .default))
+                                .foregroundColor(.orange)
+                                .multilineTextAlignment(.center)
+                        } else if abs(viewModel.qiblaRelativeAngle) < 5 {
+                            HStack(spacing: 4) {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .foregroundColor(.mihrabGreen)
+                                Text("Facing Qibla")
+                            }
+                            .font(.system(size: 13, weight: .semibold, design: .default))
+                            .foregroundColor(.mihrabGreen)
+                        } else {
+                            Text("Rotate device to align the green arrow with the red indicator")
+                                .font(.system(size: 13, weight: .regular, design: .default))
+                                .foregroundColor(.secondary)
+                                .multilineTextAlignment(.center)
+                        }
                     }
                 }
                 .frame(maxWidth: .infinity)
@@ -256,6 +297,16 @@ struct ContentView: View {
             }
             .background(Color(.secondarySystemGroupedBackground))
             .cornerRadius(16)
+        }
+    }
+    
+    private func compassLabel(for angle: Int) -> String {
+        switch angle {
+        case 0: return "N"
+        case 90: return "E"
+        case 180: return "S"
+        case 270: return "W"
+        default: return ""
         }
     }
     

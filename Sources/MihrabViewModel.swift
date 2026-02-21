@@ -58,6 +58,12 @@ final class MihrabViewModel: NSObject, CLLocationManagerDelegate {
     }
     var islamicDate: String = ""
     
+    // Qibla/Compass Properties
+    var qiblaDirection: Double = 0.0  // Direction to Qibla in degrees from true north
+    var currentHeading: Double = 0.0  // Current device heading in degrees
+    var headingAccuracy: Double = 0.0 // Heading accuracy
+    var isCompassCalibrating: Bool = false
+    
     // MARK: - Private Properties
     
     private let locationManager = CLLocationManager()
@@ -95,6 +101,12 @@ final class MihrabViewModel: NSObject, CLLocationManagerDelegate {
         // Only request location updates when user moves 10 km or more to save battery
         // Prayer times don't significantly change within 10 km radius
         locationManager.distanceFilter = 10000
+        
+        // Start heading updates for compass
+        if CLLocationManager.headingAvailable() {
+            locationManager.headingFilter = 1 // Update with 1 degree changes
+            locationManager.startUpdatingHeading()
+        }
         
         let status = CLLocationManager.authorizationStatus()
         
@@ -229,6 +241,29 @@ final class MihrabViewModel: NSObject, CLLocationManagerDelegate {
         handleLocationDenied()
     }
     
+    func locationManager(_ manager: CLLocationManager, didUpdateHeading newHeading: CLHeading) {
+        // Use magnetic heading for immediate visual feedback, but true heading when available
+        if newHeading.trueHeading >= 0 {
+            currentHeading = newHeading.trueHeading
+        } else {
+            currentHeading = newHeading.magneticHeading
+        }
+        
+        headingAccuracy = newHeading.headingAccuracy
+        
+        // Check if calibration is needed (negative accuracy means invalid)
+        if newHeading.headingAccuracy < 0 {
+            isCompassCalibrating = true
+        } else {
+            isCompassCalibrating = false
+        }
+    }
+    
+    func locationManagerShouldDisplayHeadingCalibration(_ manager: CLLocationManager) -> Bool {
+        // Return true to display the heading calibration alert
+        return true
+    }
+    
     // MARK: - Prayer Time Calculation
     
     private func calculatePrayerTimes(for coordinate: CLLocationCoordinate2D) {
@@ -247,6 +282,7 @@ final class MihrabViewModel: NSObject, CLLocationManagerDelegate {
         updatePrayerTimesArray(prayerTimes)
         calculateNextPrayer()
         updateIslamicDate()
+        calculateQiblaDirection(from: coordinate)
         isLoading = false
     }
     
@@ -310,6 +346,71 @@ final class MihrabViewModel: NSObject, CLLocationManagerDelegate {
         
         let monthName = month >= 1 && month <= 12 ? monthNames[month - 1] : ""
         islamicDate = String(format: "%d %@ %d AH", day, monthName, year)
+    }
+    
+    // MARK: - Qibla Calculation
+    
+    private func calculateQiblaDirection(from userCoordinate: CLLocationCoordinate2D) {
+        // Kaaba coordinates in Mecca
+        let kaabaLat = 21.4225
+        let kaabaLon = 39.8262
+        
+        let userLat = userCoordinate.latitude * .pi / 180
+        let userLon = userCoordinate.longitude * .pi / 180
+        let kaabaLatRad = kaabaLat * .pi / 180
+        let kaabaLonRad = kaabaLon * .pi / 180
+        
+        let dLon = kaabaLonRad - userLon
+        
+        let y = sin(dLon) * cos(kaabaLatRad)
+        let x = cos(userLat) * sin(kaabaLatRad) - sin(userLat) * cos(kaabaLatRad) * cos(dLon)
+        
+        var bearing = atan2(y, x) * 180 / .pi
+        bearing = (bearing + 360).truncatingRemainder(dividingBy: 360)
+        
+        qiblaDirection = bearing
+        print("[Mihrab] Qibla direction calculated: \(Int(bearing))° from true north")
+    }
+    
+    /// Get the relative angle from current heading to Qibla direction
+    var qiblaRelativeAngle: Double {
+        let angle = qiblaDirection - currentHeading
+        // Normalize to -180 to 180 range
+        if angle > 180 {
+            return angle - 360
+        } else if angle < -180 {
+            return angle + 360
+        }
+        return angle
+    }
+    
+    /// Get formatted compass bearing string
+    var qiblaBearingString: String {
+        let bearing = Int(qiblaDirection)
+        let direction: String
+        
+        switch bearing {
+        case 0..<23, 338...360:
+            direction = "N"
+        case 23..<68:
+            direction = "NE"
+        case 68..<113:
+            direction = "E"
+        case 113..<158:
+            direction = "SE"
+        case 158..<203:
+            direction = "S"
+        case 203..<248:
+            direction = "SW"
+        case 248..<293:
+            direction = "W"
+        case 293..<338:
+            direction = "NW"
+        default:
+            direction = ""
+        }
+        
+        return "\(bearing)°\(direction)"
     }
     
     // MARK: - Reverse Geocoding
@@ -378,6 +479,7 @@ final class MihrabViewModel: NSObject, CLLocationManagerDelegate {
     @objc private func appDidEnterBackground() {
         print("[Mihrab] App moved to background - pausing location updates")
         locationManager.stopUpdatingLocation()
+        locationManager.stopUpdatingHeading()
         locationTimeoutTimer?.invalidate()
     }
     
@@ -386,6 +488,9 @@ final class MihrabViewModel: NSObject, CLLocationManagerDelegate {
         let status = CLLocationManager.authorizationStatus()
         if status == .authorizedWhenInUse || status == .authorizedAlways {
             locationManager.startUpdatingLocation()
+            if CLLocationManager.headingAvailable() {
+                locationManager.startUpdatingHeading()
+            }
         }
     }
     
